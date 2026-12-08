@@ -1,0 +1,110 @@
+# Studio Resource Guardian configuration.
+# install.sh copies this file to config/guardian.toml (ignored by Git). Edit that copy, then `sguard restart`.
+# `sguard config backup` / `sguard config rollback` keep and restore copies. Sizes are in MB unless noted.
+# Every key is optional: missing keys use the built-in defaults (sg/core.py DEFAULTS).
+
+[guardian]
+dry_run = true               # true: detect and record "would ..." only. false: act on CONFIRMED, OWNED items only.
+kill_legacy_browsers = false # also act on abandoned automation browsers matching [browser] legacy_profiles (needs dry_run=false)
+dashboard_port = 8820        # bound to 127.0.0.1 only
+wsl_interval_s = 15          # /proc sampling (cheap)
+windows_interval_s = 60      # one PowerShell sample (Windows memory, browsers). Doubled in idle mode.
+scan_interval_s = 60         # process/ownership detectors
+health_interval_s = 120      # HTTP health probes of registered services
+history_days = 14
+auto_mode = true             # pick performance/balanced/idle automatically unless a manual override is set
+redact_commands = false      # true: the dashboard hides paths/arguments of processes (useful for screenshots)
+# Command-line patterns of heavy work that is never interrupted automatically (shown as "protected active work").
+protect_patterns = ['\bffmpeg\b', 'remotion', '\brender\b', 'whisper', 'faster_whisper', 'ctranslate2', 'wav2vec', '\bblender\b']
+
+[pressure]                   # hysteresis: enter a level after `enter_samples` bad samples, leave after `leave_samples` good ones
+win_avail_constrained = 1200
+win_avail_critical = 600
+win_avail_recover = 1800
+wsl_avail_constrained = 1800
+wsl_avail_critical = 900
+wsl_avail_recover = 2800
+pages_in_sustained = 2000    # Windows hard page-ins/sec (median of recent samples), only while Windows RAM is low
+swapin_sustained_kbs = 4000  # Linux swap-in KB/s averaged
+enter_samples = 2
+leave_samples = 3
+
+[scheduler]
+wsl_reserve_mb = 1500        # never admit a job that would leave MemAvailable below this
+win_reserve_mb = 700         # never admit heavy jobs while Windows available RAM is below this
+vram_total_mb = 0            # 0 = use the total reported by nvidia-smi
+vram_reserve_mb = 300
+stale_heartbeat_s = 300
+optional_types = ["discovery", "maintenance", "archive", "indexing"]   # deferred under load / in performance mode
+light_types = ["upload", "metadata", "notify"]                          # never held (if <= 300 MB and no VRAM)
+heavy_types = ["render", "transcribe", "gpu", "analysis"]               # switch auto mode to performance
+
+[gpu]
+lock_file = ""               # "" = <state dir>/gpu.lock. Point several instances at one file to share one GPU.
+# Other flock(2)-based GPU locks to honour as well (taken together, in sorted order). Missing directories are skipped.
+extra_lock_files = []
+poll_s = 2.0
+
+[modes.performance]
+max_heavy = 1
+run_optional = false
+[modes.balanced]
+max_heavy = 2
+run_optional = true
+[modes.idle]
+max_heavy = 2
+run_optional = true
+
+[browser]
+chrome = ""                  # "" = auto: Chrome (machine or per-user install), else Microsoft Edge. Or a Windows path.
+win_root = ""                # "" = <LocalAppData>\StudioGuardian (StudioGuardian-<SG_SERVICE> for a named instance)
+max_screenshots = 2          # concurrent screenshot slots
+screenshot_timeout_s = 45
+cdp_port_min = 9400
+cdp_port_max = 9449
+cdp_default_ttl_s = 7200
+cdp_max_ttl_s = 28800
+mem_cap_mb = 3000            # job-wide committed-memory cap for one managed browser (0 = none)
+legacy_abandon_age_h = 6     # unmanaged automation browser: candidate only if older, parent dead and no CDP client
+# Automation browsers started by your own tools before the guardian: [profile substring, owner]. Matched against
+# --user-data-dir, case-insensitive. Unmatched browsers are reported and never terminated.
+legacy_profiles = []
+
+[remote]
+glances_url = ""             # optional read-only Glances endpoint, e.g. "http://127.0.0.1:61208" (trusted networks only)
+timeout_s = 4
+
+[storage]
+# Roots where retention rules with action = "delete" may delete. The instance's own browser-profile folder is always
+# allowed. Protected patterns (exports, databases, sources, models, credentials, documents...) are refused anyway.
+delete_roots = []
+
+# Old temporary browser profiles of this instance (owned). {win_root} is the Windows folder seen from WSL.
+[[retention]]
+name = "guardian browser profiles"
+path = "{win_root}/browsers"
+max_age_days = 1
+action = "delete"
+
+# Registered services ("studios"): local apps whose processes, memory and health the guardian shows.
+# path       process cwd prefix used to attribute processes
+# port       HTTP port; health = path probed on 127.0.0.1
+# ctl        optional control script, run as `bash <ctl> start|stop|restart|status` in `path` (trusted scripts only)
+# data_env / port_env  environment variables that tell two instances of one app apart
+# singletons regexes (on the command line) of roles that must run once per data dir (duplicates are reported)
+# pidfiles   globs (relative to path) of pid files to check for stale entries
+# memory_max optional MemoryMax for the transient systemd scope the dashboard starts it in, e.g. "6G"
+#
+# [studios.example]
+# name = "Example App"
+# path = "/home/you/example-app"
+# port = 8000
+# health = "/health"
+# ctl = "scripts/manage.sh"
+# pidfiles = ["run/*.pid"]
+#
+# A Windows-side app (listed only; no health probe or attribution from WSL):
+# [studios.winapp]
+# name = "Windows App"
+# windows = true
+# port = 4000
