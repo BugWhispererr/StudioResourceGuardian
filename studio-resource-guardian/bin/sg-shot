@@ -1,3 +1,0 @@
-#!/bin/sh
-# Leak-proof Windows Chrome screenshot: sg-shot URL OUT.png [--owner STUDIO] [--size W,H] [--timeout S]
-exec "$(dirname "$(readlink -f "$0")")/sguard" browser shot "$@"

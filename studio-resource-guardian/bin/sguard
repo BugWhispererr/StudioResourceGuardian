@@ -1,6 +1,0 @@
-#!/usr/bin/env python3
-"""Studio Resource Guardian CLI (stdlib only). Run `sguard -h`."""
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-from sg.cli import main
-sys.exit(main())
